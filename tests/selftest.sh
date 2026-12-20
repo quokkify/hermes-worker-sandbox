@@ -16,6 +16,16 @@ docker run --rm --network none --read-only --tmpfs /tmp \
   --memory 768m --pids-limit 256 --user 65534:65534 \
   "$image" sandbox-selftest
 
+# A worker runs under the caller's uid with a writable root: the tools must find
+# a home they can write their caches to.
+docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+  --user 12345:12345 "$image" sh -euc '
+    touch "$HOME/.probe"
+    cache=$(npm config get cache)
+    case $cache in "$HOME"/*) ;; *) echo "selftest: npm cache is $cache, outside $HOME" >&2; exit 1 ;; esac
+    uv cache dir >/dev/null
+  '
+
 role=$(docker image inspect --format '{{index .Config.Labels "org.quokkify.hermes-sandbox.role"}}' "$image")
 if [ "$role" != base ]; then
   echo "selftest: label org.quokkify.hermes-sandbox.role is '$role', expected 'base'" >&2

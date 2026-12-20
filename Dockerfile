@@ -31,3 +31,9 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt
 
 COPY rootfs/ /
+
+# Containers run under the caller's uid, which has no passwd entry here. npm, uv,
+# poetry, pipenv, corepack and Gradle all keep their caches under HOME, so it has
+# to exist and be writable for any uid.
+RUN mkdir -m 1777 /opt/home
+ENV HOME=/opt/home

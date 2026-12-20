@@ -17,6 +17,8 @@ check python --version
 check pip --version
 check node --version
 check npm --version
+check npx --version
+check corepack --version
 check rg --version
 check jq --version
 check uv --version

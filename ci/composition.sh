@@ -1,8 +1,9 @@
 #!/bin/sh
 # Prints the composition of an image: the image settings consumers rely on,
 # Debian packages (dpkg-query -W), Python packages (pip freeze), global npm
-# packages, the runtime versions, and the sha256 of every file this repository
-# puts in through rootfs/. Two images with the same output carry the same content.
+# packages, the runtime versions, the git system config, the launchers in
+# /usr/local/bin, and the sha256 of every file this repository puts in through
+# rootfs/. Two images with the same output carry the same content.
 # Usage: sh ci/composition.sh IMAGE   (the image must be present locally)
 # Exit status: 0 printed, 1 the image could not be inspected or run, 2 usage.
 set -eu
@@ -24,7 +25,7 @@ printf '%s\n' "$config" | jq -S '{
 
 # shellcheck disable=SC2086 # one argument per rootfs path
 docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
-  --security-opt no-new-privileges --env HOME=/tmp "$image" sh -euc '
+  --security-opt no-new-privileges --env HOME_DIR=/opt/home --env HOME=/tmp "$image" sh -euc '
     echo "## dpkg"
     dpkg-query -W >/tmp/dpkg
     LC_ALL=C sort /tmp/dpkg
@@ -38,6 +39,11 @@ docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
     python --version
     node --version
     java -version 2>&1
+    echo "## system"
+    sha256sum /etc/gitconfig
+    find /usr/local/bin -mindepth 1 -maxdepth 1 -printf "%y %f -> %l\n" >/tmp/bin
+    LC_ALL=C sort /tmp/bin
+    stat -c "%a %n" "$HOME_DIR"
     echo "## files"
     for f in "$@"; do
       if [ -f "$f" ]; then sha256sum "$f"; else echo "absent  $f"; fi

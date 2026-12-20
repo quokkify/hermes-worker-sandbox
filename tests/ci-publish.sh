@@ -78,7 +78,7 @@ run() {
   echo "ok   $name"
 }
 
-run "changed composition publishes both tags" 0 1 "-t $image:stable -t $image:$version $image@$digest" "$version"
+run "changed composition publishes both tags" 0 1 "create --prefer-index=false -t $image:stable -t $image:$version $image@$digest" "$version"
 run "unchanged composition leaves the tags" 0 0 "" "$version" CHANGED=false
 run "first publication" 0 1 "" "$version" CHANGED=false FAKE_STABLE=missing
 run "private package is refused" 1 0 "the package must be public" "$version" CHANGED=unknown
@@ -89,7 +89,7 @@ run "foreign version is refused" 1 0 "unexpected version" "office-$version"
 run "version label mismatch is refused" 1 0 "expected amd64 and $version" "$version" FAKE_LABEL=20261219-r6
 run "wrong architecture is refused" 1 0 "expected amd64 and $version" "$version" FAKE_ARCH=arm64
 run "invalid digest is refused" 1 0 "invalid or missing manifest digest" "$version" MANIFEST=latest
-run "re-run moves only the moving tag" 0 1 "-t $image:stable $image:$version" "$version" FAKE_DATED="$digest"
+run "re-run moves only the moving tag" 0 1 "create --prefer-index=false -t $image:stable $image:$version" "$version" FAKE_DATED="$digest"
 run "dated tag with another image is refused" 1 0 "refusing to move it" "$version" FAKE_DATED="$other"
 
 if [ "$failures" -gt 0 ]; then

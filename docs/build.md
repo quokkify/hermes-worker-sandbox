@@ -40,9 +40,9 @@ meta → build-test → publish (main only)
 
 - Runs only the `ci/` scripts of its own commit.
 - Stops without failing when its commit is no longer the head of `main`.
-- Pushes the archive by digest with `skopeo copy --preserve-digests`: the archive must carry the recorded digests, and the registry must serve the same ones.
-- Moves the tags when the composition changed, `force` is set, or `:stable` does not exist yet. Both tags point at the pushed manifest itself.
-- With no change it succeeds and leaves the tags alone.
+- Does nothing more when the composition is unchanged and `force` is not set: no digest is pushed.
+- Otherwise pushes the archive by digest with `skopeo copy --preserve-digests`: the archive must carry the recorded digests, and the registry must serve the same ones.
+- Moves the tags when the composition changed, `force` is set, or `:stable` does not exist yet. Both tags point at the pushed manifest itself (`--prefer-index=false`).
 
 ---
 

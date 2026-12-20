@@ -1,8 +1,8 @@
 #!/bin/sh
 # Publishes the image already pushed by digest under the moving tag :stable and
 # the immutable tag :YYYYMMDD-rN, or leaves both tags untouched when nothing
-# changed. Both tags point at the pushed manifest itself, so an unchanged image
-# never gets a new digest.
+# changed. --prefer-index=false makes both tags point at the pushed manifest
+# itself instead of a new index around it, so the tag digest is the tested one.
 # Usage: sh ci/publish.sh IMAGE VERSION
 # Environment (from the build-test job and the workflow):
 #   MANIFEST  manifest digest pushed by push-archive.sh
@@ -92,11 +92,11 @@ if dated=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$imag
     echo "publish: $image:$version already exists with another image; refusing to move it" >&2
     exit 1
   fi
-  docker buildx imagetools create -t "$image:stable" "$image:$version"
+  docker buildx imagetools create --prefer-index=false -t "$image:stable" "$image:$version"
   summary "Re-run: $image:$version already existed; :stable now points to it ($reason)."
   exit 0
 fi
 
-docker buildx imagetools create -t "$image:stable" -t "$image:$version" "$source"
+docker buildx imagetools create --prefer-index=false -t "$image:stable" -t "$image:$version" "$source"
 docker buildx imagetools inspect "$image:$version"
 summary "Published $image:$version and moved :stable to it ($reason)."

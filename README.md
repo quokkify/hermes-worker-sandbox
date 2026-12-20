@@ -42,6 +42,9 @@ terminal:
 | git credentials    | `gh auth git-credential` for `github.com`; `gh` reads `GH_TOKEN` from the environment          |
 | `sandbox-selftest` | No arguments; exit 0 means every tool above starts                                             |
 
+`HOME` is `/opt/home`, writable for any uid, so the tools keep their caches there. The Python tools
+are installed system-wide by root: a worker installs project dependencies into a virtual environment.
+
 Everything that is not a package comes from [`rootfs/`](rootfs), copied as is.
 
 > The two base digests and the three Python tools are pinned and updated by pull request.
