@@ -6,3 +6,4 @@ renovate_presets:
   - default
   - github-actions
   - docker
+  - python
