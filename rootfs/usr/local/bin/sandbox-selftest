@@ -1,0 +1,27 @@
+#!/bin/sh
+# Decides whether this image is fit: every tool a worker relies on has to start.
+# No arguments; exit 0 means fit. Writes nothing outside /tmp.
+set -eu
+
+check() {
+  if ! "$@" >/dev/null 2>&1; then
+    echo "sandbox-selftest: $1 failed" >&2
+    exit 1
+  fi
+}
+
+check git --version
+check gh --version
+check java -version
+check python --version
+check pip --version
+check node --version
+check npm --version
+check npx --version
+check corepack --version
+check rg --version
+check jq --version
+check uv --version
+check pipenv --version
+check poetry --version
+echo "sandbox-selftest: ok"

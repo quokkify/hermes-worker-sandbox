@@ -1,0 +1,9 @@
+_commit: v5.2.0
+_src_path: gh:quokkify/ci-kit
+module: renovate
+renovate_config_repository: quokkify/renovate-presets
+renovate_presets:
+  - default
+  - github-actions
+  - docker
+  - python

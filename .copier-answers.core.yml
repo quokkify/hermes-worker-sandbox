@@ -1,0 +1,5 @@
+_commit: v5.2.0
+_src_path: gh:quokkify/ci-kit
+module: core
+project_name: hermes-worker-sandbox
+toolkit_version: v5.2.0

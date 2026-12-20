@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>quokkify/renovate-presets//presets/base",
+    "github>quokkify/renovate-presets//presets/github-actions/default",
+    "github>quokkify/renovate-presets//presets/docker/default",
+    "github>quokkify/renovate-presets//presets/python/default",
+    "github>quokkify/renovate-presets//presets/hardening/supply-chain"
+  ],
+  "semanticCommits": "enabled",
+  "semanticCommitType": "deps",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update Python runtime versions in workflows.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "python-version:\\s*\\\"(?<currentValue>3\\.\\d+)\\\""
+      ],
+      "depNameTemplate": "python",
+      "datasourceTemplate": "python-version",
+      "versioningTemplate": "python"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the pip version installed by the Python CI workflow.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "pip-version:\\s*\\\"(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)\\\""
+      ],
+      "depNameTemplate": "pip",
+      "datasourceTemplate": "pypi",
+      "versioningTemplate": "pep440"
+    }
+  ],
+  "automerge": false,
+  "vulnerabilityAlerts": {
+    "automerge": false
+  },
+  "lockFileMaintenance": {
+    "automerge": false
+  },
+  "packageRules": [
+    {
+      "description": "Never automerge in this repository: every update, including the patch and digest updates the base preset would merge, waits for a human review, because workers run code inside this image",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": false
+    }
+  ]
+}
