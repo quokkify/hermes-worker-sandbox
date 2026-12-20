@@ -1,0 +1,7 @@
+_commit: v5.2.0
+_src_path: gh:quokkify/ci-kit
+module: docker
+docker_images:
+  - id: worker-sandbox
+    context: .
+    dockerfile: Dockerfile
