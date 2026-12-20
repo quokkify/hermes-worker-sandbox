@@ -1,0 +1,11 @@
+_commit: v5.2.0
+_src_path: gh:quokkify/ci-kit
+module: security
+toolkit_version: v5.2.0
+gitleaks: true
+codeql: true
+codeql_languages: []
+codeql_aggregate: false
+gitleaks_job_name: gitleaks
+gitleaks_scan: history
+gitleaks_aggregate: false
