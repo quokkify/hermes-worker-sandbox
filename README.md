@@ -75,6 +75,25 @@ sh tests/selftest.sh hermes-worker-sandbox:candidate
 
 ---
 
+## ➕ Proposing a tool
+
+1. Add the tool: a Debian package to `apt-get install` in the [`Dockerfile`](Dockerfile), or `name==version` to [`requirements.txt`](requirements.txt).
+2. Add a `check` line to [`sandbox-selftest`](rootfs/usr/local/bin/sandbox-selftest) that fails without it.
+3. If agents need usage notes, update the skill's `SKILL.md` in `quokkify/skills` in a separate pull request.
+
+Rules for the pull request (public, never merged automatically):
+
+- Search open pull requests and issues first; if one exists, add to it instead of opening another.
+- Only the package line and the self-test check; branch `agent/<package>` when an agent opens it.
+- Describe only the capability. Never file names, people, projects, chats or servers.
+- Packages come only from Debian and PyPI: no other repositories, URLs, local files or build commands.
+
+`CODEOWNERS` names the reviewer. `main` is protected by a ruleset: a pull request, the `build-test` check and a
+code-owner approval. Automated contributors use an identity that is not an administrator and is not in the
+ruleset's bypass list; the image is published only from `main`.
+
+---
+
 ## 📄 License
 
 [MIT](LICENSE)
