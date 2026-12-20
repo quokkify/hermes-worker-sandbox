@@ -1,0 +1,249 @@
+name: Build
+
+# Builds the image on amd64, runs its self-test under the flag set a server
+# uses, and publishes ghcr.io/quokkify/hermes-worker-sandbox with the tags
+# :stable and :YYYYMMDD-rN only when the composition changed. See docs/build.md.
+#
+# Trust boundary: build-test runs code from the pull request head, so it only
+# ever holds a read token. The one job with a write token, publish, runs on
+# main only, executes only the ci/ scripts of this run's own main commit, and
+# pushes the archive build-test tested after checking it against the digests
+# recorded right after the build.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Saturday 03:30 UTC, ahead of the Sunday pull on the consumer side.
+    - cron: "30 3 * * 6"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish even when the composition did not change
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/quokkify/hermes-worker-sandbox
+  CANDIDATE: hermes-worker-sandbox:candidate
+  SIZE_BUDGET_MB: "1200"
+
+jobs:
+  # The immutable tag and the created time are decided once per run.
+  meta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      created: ${{ steps.meta.outputs.created }}
+    steps:
+      - name: Decide the version and the created time
+        id: meta
+        run: |
+          {
+            echo "version=$(date -u +%Y%m%d)-r${GITHUB_RUN_NUMBER}"
+            echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >>"$GITHUB_OUTPUT"
+
+  build-test:
+    needs: meta
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Read only on every event: this job runs pull request code.
+    permissions:
+      contents: read
+    outputs:
+      manifest: ${{ steps.archive.outputs.manifest }}
+      config: ${{ steps.archive.outputs.config }}
+      changed: ${{ steps.composition.outputs.changed }}
+    env:
+      ARCHIVE: ${{ github.workspace }}/worker-amd64.tar
+      # The archive leaves the job only from main, never from a pull request.
+      PUBLISHABLE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the public boundary
+        run: sh tests/public-boundary.sh
+
+      - name: Test the publishing rules
+        run: sh tests/ci-publish.sh
+
+      - name: Prepare labels
+        id: meta
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          CREATED: ${{ needs.meta.outputs.created }}
+        run: |
+          {
+            echo "labels<<EOF"
+            echo "org.opencontainers.image.version=$VERSION"
+            echo "org.opencontainers.image.revision=$GITHUB_SHA"
+            echo "org.opencontainers.image.created=$CREATED"
+            echo "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            echo "EOF"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          use: false
+
+      # The docker exporter writes one tar that is both a `docker load` archive
+      # and an OCI image layout; these exact bytes are tested and later pushed.
+      - name: Build the image into an archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: .
+          platforms: linux/amd64
+          pull: true
+          # Scheduled, push and dispatch builds start from scratch so apt layers refresh.
+          no-cache: ${{ github.event_name != 'pull_request' }}
+          provenance: false
+          sbom: false
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=docker,name=${{ env.CANDIDATE }},dest=${{ env.ARCHIVE }}
+
+      # Recorded before the image runs; a step's outputs cannot be changed by
+      # later steps, so publish can check the archive against them.
+      - name: Record the archive digests
+        id: archive
+        run: sh ci/archive-digests.sh "$ARCHIVE" >>"$GITHUB_OUTPUT"
+
+      - name: Load the candidate
+        run: docker load -i "$ARCHIVE"
+
+      # Mirrors the consumer-side pre-flight check a server runs before moving
+      # its live tag; the flags live in tests/selftest.sh.
+      - name: Run the self-test under the reduced flag set
+        run: sh tests/selftest.sh "$CANDIDATE"
+
+      - name: Check the size budget
+        run: sh ci/size-budget.sh "$CANDIDATE" "$SIZE_BUDGET_MB"
+
+      # Anonymous: no registry credentials exist in this job.
+      - name: Compare the composition with the published image
+        id: composition
+        run: sh ci/composition-diff.sh "$CANDIDATE" "$IMAGE:stable" linux/amd64 "$RUNNER_TEMP/composition" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the composition snapshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: composition-amd64
+          path: ${{ runner.temp }}/composition
+          retention-days: 30
+          overwrite: true
+
+      - name: Upload the tested archive
+        if: env.PUBLISHABLE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-amd64
+          path: ${{ env.ARCHIVE }}
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [meta, build-test]
+    # needs implies success: a failed build-test skips publishing entirely.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      # A re-run of an old run must never move :stable back to an older commit.
+      - name: Check that this run is for the head of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "stale=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::Stale run: $GITHUB_SHA is not the head of main ($head), not publishing."
+            echo "stale=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # Only the ci/ scripts of this run's commit, which is on main: this job
+      # never runs for a pull request.
+      - name: Check out the publishing scripts
+        if: steps.head.outputs.stale == 'false'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: ci
+          persist-credentials: false
+
+      - name: Download the tested archive
+        if: steps.head.outputs.stale == 'false'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-amd64
+          path: ${{ runner.temp }}/images
+
+      - name: Log in to ghcr.io
+        if: steps.head.outputs.stale == 'false'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the tested image by digest
+        if: steps.head.outputs.stale == 'false'
+        env:
+          MANIFEST: ${{ needs.build-test.outputs.manifest }}
+          CONFIG: ${{ needs.build-test.outputs.config }}
+        run: sh ci/push-archive.sh "$RUNNER_TEMP/images/worker-amd64.tar" "$IMAGE" "$MANIFEST" "$CONFIG"
+
+      - name: Set up Docker Buildx
+        if: steps.head.outputs.stale == 'false'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Move the tags if the composition changed
+        if: steps.head.outputs.stale == 'false'
+        env:
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          MANIFEST: ${{ needs.build-test.outputs.manifest }}
+          CHANGED: ${{ needs.build-test.outputs.changed }}
+        run: sh ci/publish.sh "$IMAGE" "$VERSION"
+
+  report-failure:
+    needs: [meta, build-test, publish]
+    # main only: it runs ci/report-failure.sh from the run's commit with issues: write.
+    if: failure() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Open or update the build-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh ci/report-failure.sh
