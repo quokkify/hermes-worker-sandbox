@@ -91,6 +91,7 @@ run() {
 run "changed composition publishes both tags" 0 1 "create --prefer-index=false -t $image:stable -t $image:$version $image@$digest" "$version"
 run "unchanged composition leaves the tags" 0 0 "" "$version" CHANGED=false
 run "first publication" 0 1 "" "$version" CHANGED=false FAKE_STABLE=missing
+run "first publication that build-test could not compare" 0 1 "" "$version" CHANGED=unknown FAKE_STABLE=missing
 run "private package is refused" 1 0 "the package must be public" "$version" CHANGED=unknown
 run "force publishes" 0 1 "" "$version" CHANGED=false FORCE=true
 run "unreadable registry is refused" 1 0 "cannot tell whether" "$version" FAKE_STABLE=error
@@ -103,6 +104,7 @@ run "re-run moves only the moving tag" 0 1 "create --prefer-index=false -t $imag
 run "unreadable dated tag is refused" 1 0 "cannot tell whether $image:$version exists" "$version" FAKE_DATED=error
 run "force does not publish over an unreadable dated tag" 1 0 "cannot tell whether $image:$version exists" "$version" FAKE_DATED=error FORCE=true
 run "dated tag with another image is refused" 1 0 "refusing to move it" "$version" FAKE_DATED="$other"
+run "force does not move a dated tag with another image" 1 0 "refusing to move it" "$version" FAKE_DATED="$other" FORCE=true
 
 if [ "$failures" -gt 0 ]; then
   echo "ci-publish: $failures failure(s)" >&2
