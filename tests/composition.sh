@@ -42,8 +42,8 @@ sh "$root/ci/composition.sh" "$image" >"$work/original"
 content "$work/original" >"$work/original.content"
 
 # A file in rootfs/ outside the listed directories would change unseen.
-(cd "$root/rootfs" && find . -type f) | sed 's|^\.||' | LC_ALL=C sort >"$work/rootfs"
-sed -n 's/^[0-9a-f]\{64\}  //p' "$work/original" | LC_ALL=C sort >"$work/listed"
+(cd "$root/rootfs" && find . ! -type d) | sed 's|^\.||' | LC_ALL=C sort >"$work/rootfs"
+sed -n '/^## files$/,$p' "$work/original" | awk '$2 ~ /^[0-9]+:[0-9]+$/ { print $3 }' | LC_ALL=C sort >"$work/listed"
 check "every rootfs/ file is listed" "$(LC_ALL=C comm -23 "$work/rootfs" "$work/listed")" ""
 
 compose "$work/label" "" --label org.opencontainers.image.version=other
@@ -65,6 +65,7 @@ other content|echo "# comment" >>/usr/local/bin/sandbox-selftest
 other content of a launcher|echo "# comment" >>/usr/local/bin/poetry
 another mode|chmod 0775 /usr/local/bin/sandbox-selftest
 another owner|chown 65534 /usr/local/bin/sandbox-selftest
+another link target|ln -sfn python3 /usr/local/bin/nodejs
 an added directory|mkdir /usr/local/bin/extra
 CASES
 
