@@ -99,6 +99,8 @@ jobs:
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
+          # Keep the default builder for plain `docker build`: the composition test
+          # builds FROM the local candidate, which a container builder cannot see.
           use: false
 
       # The docker exporter writes one tar that is both a `docker load` archive
@@ -130,6 +132,9 @@ jobs:
       # its live tag; the flags live in tests/selftest.sh.
       - name: Run the self-test under the reduced flag set
         run: sh tests/selftest.sh "$CANDIDATE"
+
+      - name: Test the composition listing
+        run: sh tests/composition.sh "$CANDIDATE"
 
       - name: Check the size budget
         run: sh ci/size-budget.sh "$CANDIDATE" "$SIZE_BUDGET_MB"

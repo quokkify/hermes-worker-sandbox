@@ -71,6 +71,8 @@ One workflow builds, tests and publishes the image: see [`docs/build.md`](docs/b
 ```sh
 docker build -t hermes-worker-sandbox:candidate .
 sh tests/selftest.sh hermes-worker-sandbox:candidate
+sh tests/composition.sh hermes-worker-sandbox:candidate
+sh tests/ci-publish.sh
 ```
 
 ---

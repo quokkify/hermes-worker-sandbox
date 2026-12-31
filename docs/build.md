@@ -32,9 +32,10 @@ meta → build-test → publish (main only)
 2. Build with `--pull` into one archive (a `docker load` tar that is also an OCI layout). Push, schedule and dispatch builds use no layer cache, so apt packages are refreshed.
 3. Record the manifest and config digests, then load the archive.
 4. `tests/selftest.sh`: `sandbox-selftest` under the reduced flag set a consumer uses, and the `org.quokkify.hermes-sandbox.role=base` label.
-5. Size budget.
-6. Composition snapshot (`ci/composition.sh`: image settings, `dpkg-query -W`, `pip freeze`, global npm packages, runtime versions, sha256 of `rootfs/`), compared with the published `:stable` pulled anonymously, kept as an artifact.
-7. On `main` only: upload the tested archive. Nothing is pushed here.
+5. `tests/composition.sh`: the composition shows every kind of change, and a new version label is not one.
+6. Size budget.
+7. Composition snapshot (`ci/composition.sh`: image settings, Dockerfile instructions, `dpkg-query -W`, `pip freeze`, global npm packages, runtime versions, and mode, owner and sha256 of everything in `/usr/local/bin`), compared with the published `:stable` pulled anonymously, kept as an artifact.
+8. On `main` only: upload the tested archive. Nothing is pushed here.
 
 ### publish
 
@@ -72,7 +73,8 @@ meta → build-test → publish (main only)
 | "Re-run failed jobs" on the latest | Reuses the tested archive and version; works within one day (archive retention)         |
 | Full re-run of the latest          | Rebuilds with a new digest; same content → nothing to publish, or fails at the dated tag |
 
-The dated tag is never moved to another image.
+The dated tag is never moved to another image. When the registry does not clearly answer whether
+it exists, publishing stops, also with `force`.
 
 ---
 

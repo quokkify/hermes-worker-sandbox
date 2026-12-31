@@ -12,6 +12,15 @@ mkdir "$work/bin"
 cat >"$work/bin/docker" <<'FAKE'
 #!/bin/sh
 # buildx imagetools <inspect|create> ...
+
+# dated REFERENCE: fails like the registry unless the dated tag is readable.
+dated() {
+  case ${FAKE_DATED:-} in
+    "") echo "ERROR: $1: not found" >&2; exit 1 ;;
+    error) echo "ERROR: i/o timeout" >&2; exit 1 ;;
+  esac
+}
+
 shift 2
 verb=$1
 shift
@@ -26,17 +35,18 @@ case $verb in
         case $2 in
           *Image*) printf '{"architecture":"%s","config":{"Labels":{"org.opencontainers.image.version":"%s"}}}\n' "$FAKE_ARCH" "$FAKE_LABEL" ;;
           *Manifest*)
-            case $ref in
-              *:stable) echo "unexpected" >&2; exit 1 ;;
-              *) [ -n "${FAKE_DATED:-}" ] || { echo "$ref: not found" >&2; exit 1; }
-                 printf '{"digest":"%s"}\n' "$FAKE_DATED" ;;
-            esac ;;
+            dated "$ref"
+            printf '{"digest":"%s"}\n' "$FAKE_DATED" ;;
         esac
         ;;
       --raw)
+        case $2 in
+          *:stable) ;;
+          *) dated "$2"; echo '{}'; exit 0 ;;
+        esac
         case ${FAKE_STABLE:-exists} in
           exists) echo '{}' ;;
-          missing) echo "ERROR: MANIFEST_UNKNOWN" >&2; exit 1 ;;
+          missing) echo "ERROR: $2: not found" >&2; exit 1 ;;
           *) echo "ERROR: i/o timeout" >&2; exit 1 ;;
         esac
         ;;
@@ -90,6 +100,8 @@ run "version label mismatch is refused" 1 0 "expected amd64 and $version" "$vers
 run "wrong architecture is refused" 1 0 "expected amd64 and $version" "$version" FAKE_ARCH=arm64
 run "invalid digest is refused" 1 0 "invalid or missing manifest digest" "$version" MANIFEST=latest
 run "re-run moves only the moving tag" 0 1 "create --prefer-index=false -t $image:stable $image:$version" "$version" FAKE_DATED="$digest"
+run "unreadable dated tag is refused" 1 0 "cannot tell whether $image:$version exists" "$version" FAKE_DATED=error
+run "force does not publish over an unreadable dated tag" 1 0 "cannot tell whether $image:$version exists" "$version" FAKE_DATED=error FORCE=true
 run "dated tag with another image is refused" 1 0 "refusing to move it" "$version" FAKE_DATED="$other"
 
 if [ "$failures" -gt 0 ]; then

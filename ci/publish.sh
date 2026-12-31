@@ -32,6 +32,15 @@ summary() {
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "$1" >>"$GITHUB_STEP_SUMMARY"; fi
 }
 
+# not_found REFERENCE ERROR: whether ERROR is the registry's definite answer
+# that REFERENCE does not exist, and not a network or permission problem.
+not_found() {
+  case $2 in
+    *"$1: not found"* | *"manifest unknown"* | *"MANIFEST_UNKNOWN"*) return 0 ;;
+  esac
+  return 1
+}
+
 manifest=${MANIFEST:-}
 case $manifest in
   sha256:[0-9a-f]*) ;;
@@ -52,18 +61,14 @@ fi
 
 if err=$(docker buildx imagetools inspect --raw "$image:stable" 2>&1 >/dev/null); then
   exists=true
+elif not_found "$image:stable" "$err"; then
+  exists=false
+elif [ "${FORCE:-false}" = true ]; then
+  echo "publish: warning: cannot tell whether $image:stable exists, publishing because of force: $err" >&2
+  exists=unknown
 else
-  case $err in
-    *"$image:stable: not found"* | *"manifest unknown"* | *"MANIFEST_UNKNOWN"*) exists=false ;;
-    *)
-      if [ "${FORCE:-false}" != true ]; then
-        echo "publish: cannot tell whether $image:stable exists: $err" >&2
-        exit 1
-      fi
-      echo "publish: warning: cannot tell whether $image:stable exists, publishing because of force: $err" >&2
-      exists=unknown
-      ;;
-  esac
+  echo "publish: cannot tell whether $image:stable exists: $err" >&2
+  exit 1
 fi
 
 if [ "${FORCE:-false}" = true ]; then
@@ -85,8 +90,11 @@ else
 fi
 
 # The dated tag is immutable. A re-run of this job finds it pointing at the same
-# image and only moves :stable to it; anything else is refused.
-if dated=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$image:$version" 2>/dev/null); then
+# image and only moves :stable to it; anything else is refused, also with force:
+# creating a tag that may exist could move it. --raw reads the tag alone, so "not
+# found" cannot mean something the tag refers to.
+if err=$(docker buildx imagetools inspect --raw "$image:$version" 2>&1 >/dev/null); then
+  dated=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$image:$version")
   existing=$(printf '%s\n' "$dated" | jq -r '.digest')
   if [ "$existing" != "$manifest" ]; then
     echo "publish: $image:$version already exists with another image; refusing to move it" >&2
@@ -95,6 +103,9 @@ if dated=$(docker buildx imagetools inspect --format '{{json .Manifest}}' "$imag
   docker buildx imagetools create --prefer-index=false -t "$image:stable" "$image:$version"
   summary "Re-run: $image:$version already existed; :stable now points to it ($reason)."
   exit 0
+elif ! not_found "$image:$version" "$err"; then
+  echo "publish: cannot tell whether $image:$version exists: $err" >&2
+  exit 1
 fi
 
 docker buildx imagetools create --prefer-index=false -t "$image:stable" -t "$image:$version" "$source"
